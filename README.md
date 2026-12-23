@@ -1,25 +1,27 @@
-# Filmler API
+# Films API
 
-Film ve yönetmen kayıtlarını yönetmek için FastAPI, SQLAlchemy ve PostgreSQL ile geliştirilmiş bir REST API.
+Kullanıcıların kendi film koleksiyonlarını yönetebildiği, FastAPI, SQLAlchemy ve JWT tabanlı REST API. Docker Compose ile PostgreSQL üzerinde çalışır; yerel geliştirmede isteğe bağlı olarak SQLite veya PostgreSQL kullanılabilir. Her kullanıcı yalnızca kendi filmlerine erişebilir.
 
 ## Özellikler
 
-- Film ve yönetmen kayıtları oluşturma, listeleme, görüntüleme, güncelleme ve silme
-- Film başlığı, türü, yayın yılı ve minimum puan ile filtreleme
-- İstek ve yanıt verilerinin Pydantic ile doğrulanması
-- Swagger arayüzü ve OpenAPI şeması
-- Docker Compose ile API ve PostgreSQL'i birlikte çalıştırma
+- Kullanıcı kaydı ve parola ile giriş
+- JWT ile korunan film işlemleri (`SECRET_KEY` ortam değişkeni ile)
+- Film ekleme, listeleme, detay görüntüleme, güncelleme ve silme
+- Film listesini türe (`genre`) ve izlenme durumuna (`watched`) göre filtreleme
+- Kullanıcı bazlı film erişimi
+- Docker ve Docker Compose desteği
+- Pytest ile otomatik testler
 
 ## Gereksinimler
 
-Docker ile çalıştırmak için Docker ve Docker Compose gerekir. Yerel Python kurulumu için Python 3.12+ ve PostgreSQL 16 gerekir.
+- Docker ve Docker Compose, veya yerel geliştirme için Python 3.12+
 
 ## Docker ile çalıştırma
 
-Proje kök dizininde `.env.example` dosyasını `.env` olarak kopyalayın. Örnek ayarlar Docker Compose içindeki veritabanı servisine göre düzenlenmiştir:
+Proje kök dizininde `.env.example` dosyasını `.env` olarak kopyalayıp `SECRET_KEY` değerini güçlü bir anahtarla değiştirin:
 
-```env
-DATABASE_URL=postgresql+psycopg2://postgres:postgres@db:5432/filmler_db
+```powershell
+Copy-Item .env.example .env
 ```
 
 Ardından servisleri başlatın:
@@ -28,111 +30,80 @@ Ardından servisleri başlatın:
 docker compose up --build
 ```
 
-API `http://localhost:8000` adresinde kullanılabilir. Durdurmak için `Ctrl+C`, arka planda başlatılmış servisleri kapatmak için `docker compose down` komutunu çalıştırın. Veritabanı verileri `postgres_data` adlı Docker volume'ünde saklanır.
+API `http://localhost:8000` adresinde açılır. İnteraktif API belgeleri: `http://localhost:8000/docs`.
 
-> Yerel geliştirmede `.env` içindeki `db` ana makine adını `localhost` olarak değiştirin. PostgreSQL'i ayrıca çalıştırıp `filmler_db` veritabanını oluşturun.
+## Yerel kurulum ve çalıştırma
 
-## Yerel Python kurulumu
-
-Önce sanal ortam oluşturup bağımlılıkları yükleyin:
+Proje klasöründe sanal ortam oluşturup etkinleştirin, `.env` dosyasını hazırlayın ve bağımlılıkları yükleyin:
 
 ```bash
 python -m venv .venv
-```
-
-Windows PowerShell:
-
-```powershell
+# Windows PowerShell:
 .venv\Scripts\Activate.ps1
 Copy-Item .env.example .env
-pip install -r requirements.txt
-```
-
-Linux/macOS:
-
-```bash
+# macOS/Linux:
 source .venv/bin/activate
 cp .env.example .env
+
 pip install -r requirements.txt
+uvicorn main:app --reload
 ```
 
-Yerel PostgreSQL bağlantısını `.env` dosyasında belirtin. Örneğin:
+> Yerel geliştirmede `DATABASE_URL` verilmezse uygulama otomatik olarak `sqlite:///./films.db` kullanır. Yerel PostgreSQL kullanmak için `.env` içindeki `db` ana makine adını `localhost` yapabilirsiniz.
 
-```env
-DATABASE_URL=postgresql+psycopg2://postgres:postgres@localhost:5432/filmler_db
-```
+Sunucu `http://127.0.0.1:8000` adresinde açılır. İnteraktif API belgeleri: `http://127.0.0.1:8000/docs`.
 
-Uygulamayı başlatın:
+## Kimlik doğrulama
+
+Önce kullanıcı kaydı yapın. `/token` uç noktasına form verisi göndererek JWT alın. Korumalı isteklerde tokenı `Authorization: Bearer <token>` başlığıyla iletin.
 
 ```bash
-uvicorn app.main:app --reload
+curl -X POST http://127.0.0.1:8000/register -H "Content-Type: application/json" -d '{"username":"ayse","password":"guclu-parola"}'
+curl -X POST http://127.0.0.1:8000/token -H "Content-Type: application/x-www-form-urlencoded" -d "username=ayse&password=guclu-parola"
 ```
 
-## API ve dokümantasyon
+## API uç noktaları
 
-- `GET /` — API durum mesajı ve dokümantasyon yolu
-- `GET /health` — Basit sağlık kontrolü
-- `GET, POST /yonetmenler/` — Yönetmenleri listeleme ve oluşturma
-- `GET, PATCH, DELETE /yonetmenler/{yonetmen_id}` — Yönetmen görüntüleme, güncelleme ve silme
-- `GET, POST /filmler/` — Filmleri listeleme ve oluşturma
-- `GET, PATCH, DELETE /filmler/{film_id}` — Film görüntüleme, güncelleme ve silme
+| Yöntem | Yol | Açıklama |
+|---|---|---|
+| `POST` | `/register` | Kullanıcı kaydı; JSON alanları `username`, `password` |
+| `POST` | `/token` | Form alanlarıyla giriş; erişim tokenı döndürür |
+| `POST` | `/movies/` | Film ekler: `title`, `director`, `release_year`, `genre`, isteğe bağlı `watched` |
+| `GET` | `/movies/` | Oturum açmış kullanıcının filmlerini listeler; `genre` ve `watched` filtreleri alır |
+| `GET` | `/movies/{movie_id}` | Kullanıcının bir filminin ayrıntısını getirir |
+| `PUT` | `/movies/{movie_id}` | Film alanlarının gönderilen kısmını günceller |
+| `DELETE` | `/movies/{movie_id}` | Kullanıcının filmini siler |
 
-Etkileşimli Swagger dokümantasyonu: `http://localhost:8000/docs`  
-ReDoc dokümantasyonu: `http://localhost:8000/redoc`
-
-### Film listeleme filtreleri
-
-`GET /filmler/` aşağıdaki isteğe bağlı parametreleri kabul eder:
-
-| Parametre | Açıklama |
-| --- | --- |
-| `arama` | Film başlığında metin araması |
-| `tur` | Türe göre filtreleme |
-| `yayin_yili` | Yayın yılına göre filtreleme |
-| `min_puan` | Alt puan sınırı (0–10) |
-| `skip` | Sayfalama için atlanacak kayıt sayısı (varsayılan: 0) |
-| `limit` | Döndürülecek en fazla kayıt (varsayılan: 20, üst sınır: 100) |
-
-Örnek: `GET /filmler/?arama=inception&min_puan=8&skip=0&limit=10`
-
-Yönetmen listesi de `skip` ve `limit` parametrelerini destekler.
-
-## Örnek istekler
-
-Önce bir yönetmen oluşturun:
+Örnek film ekleme ve filtreli listeleme:
 
 ```bash
-curl -X POST http://localhost:8000/yonetmenler/ \
-  -H "Content-Type: application/json" \
-  -d '{"ad_soyad":"Christopher Nolan","ulke":"Birleşik Krallık"}'
+curl -X POST http://127.0.0.1:8000/movies/ -H "Authorization: Bearer <token>" -H "Content-Type: application/json" -d '{"title":"Interstellar","director":"Christopher Nolan","release_year":2014,"genre":"Sci-Fi","watched":true}'
+curl "http://127.0.0.1:8000/movies/?genre=sci-fi&watched=true" -H "Authorization: Bearer <token>"
 ```
 
-Oluşan yönetmenin `id` değerini film isteğinde kullanın:
+`genre` araması büyük/küçük harfe duyarsız kısmi eşleşme yapar. `watched` değeri `true` veya `false` olabilir. `watched` gönderilmezse yeni film varsayılan olarak izlenmemiş (`false`) kaydedilir. Başka kullanıcıya ait veya bulunmayan film için detay/güncelleme/silme yanıtı `404`'tür.
+
+## Testler
 
 ```bash
-curl -X POST http://localhost:8000/filmler/ \
-  -H "Content-Type: application/json" \
-  -d '{"baslik":"Inception","yayin_yili":2010,"tur":"Bilim Kurgu","sure_dakika":148,"puan":8.8,"ozet":"Rüyalar içinde rüya kurgulanan bir bilim kurgu filmi.","yonetmen_id":1}'
+pip install pytest httpx
+pytest -q
 ```
 
-Film alanları: `baslik`, `yayin_yili`, `tur`, `sure_dakika`, `yonetmen_id`; `puan` ve `ozet` isteğe bağlıdır. Yayın yılı 1888–2100, süre 1–1000 dakika ve puan 0–10 aralığında olmalıdır. Film eklemek için önce ilgili yönetmen kaydı oluşturulmalıdır.
+Testler bellek içi SQLite veritabanı kullanır.
 
 ## Proje yapısı
 
 ```text
-.
-├── app/
-│   ├── main.py              # FastAPI uygulaması ve genel uç noktalar
-│   ├── database.py          # Veritabanı bağlantısı ve oturum yönetimi
-│   ├── models.py            # SQLAlchemy modelleri
-│   ├── schemas.py           # Pydantic istek/yanıt şemaları
-│   └── routers/
-│       ├── filmler.py       # Film uç noktaları
-│       └── yonetmenler.py   # Yönetmen uç noktaları
-├── .env.example
-├── Dockerfile
-├── docker-compose.yml
-└── requirements.txt
+├── database.py         # Veritabanı bağlantısı ve oturum yönetimi
+├── models.py           # User ve Movie SQLAlchemy modelleri
+├── schemas.py          # İstek/yanıt Pydantic şemaları
+├── main.py             # Kimlik doğrulama ve film uç noktaları
+├── test_main.py        # Otomatik testler
+├── Dockerfile          # API container tanımı
+├── docker-compose.yml  # PostgreSQL + API servisleri
+├── requirements.txt    # Python bağımlılıkları
+├── .env.example        # Örnek ortam değişkenleri
+├── .gitignore
+└── README.md
 ```
-
-Uygulama başlangıcında SQLAlchemy mevcut tabloları oluşturur. Bu yöntem tablo oluşturma ve başlangıç geliştirmesi içindir; mevcut tablolar üzerinde şema değişikliklerini otomatik olarak geçişe dönüştürmez.
