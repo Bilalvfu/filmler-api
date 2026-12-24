@@ -1,4 +1,4 @@
-# Films API
+# Filmler API
 
 Kullanıcıların kendi film koleksiyonlarını yönetebildiği, FastAPI, SQLAlchemy ve JWT tabanlı REST API. Docker Compose ile PostgreSQL üzerinde çalışır; yerel geliştirmede isteğe bağlı olarak SQLite veya PostgreSQL kullanılabilir. Her kullanıcı yalnızca kendi filmlerine erişebilir.
 
